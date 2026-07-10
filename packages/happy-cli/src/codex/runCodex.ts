@@ -165,6 +165,15 @@ export async function runCodex(opts: {
     // Use shared PermissionMode type from api/types for cross-agent compatibility
     let currentPermissionMode: import('@/api/types').PermissionMode | undefined = undefined;
     let currentModel: string | undefined = undefined;
+    const envDefaultModel = process.env.HAPPY_CODEX_DEFAULT_MODEL?.trim() || undefined;
+    const defaultModelAliases = new Set(['gpt-5-codex-high', 'gpt-5.5']);
+    const resolveCodexModel = (model: string | null | undefined): string | undefined => {
+        const incomingModel = model || undefined;
+        if (envDefaultModel && (!incomingModel || defaultModelAliases.has(incomingModel))) {
+            return envDefaultModel;
+        }
+        return incomingModel;
+    };
 
     session.onUserMessage((message) => {
         // Resolve permission mode (accept all modes, will be mapped in switch statement)
@@ -180,10 +189,17 @@ export async function runCodex(opts: {
         // Resolve model; explicit null resets to default (undefined)
         let messageModel = currentModel;
         if (message.meta?.hasOwnProperty('model')) {
-            messageModel = message.meta.model || undefined;
+            const incomingModel = message.meta.model || undefined;
+            messageModel = resolveCodexModel(incomingModel);
             currentModel = messageModel;
-            logger.debug(`[Codex] Model updated from user message: ${messageModel || 'reset to default'}`);
+            if (incomingModel !== messageModel) {
+                logger.debug(`[Codex] Model remapped: ${incomingModel || 'default'} -> ${messageModel || 'default'}`);
+            } else {
+                logger.debug(`[Codex] Model updated from user message: ${messageModel || 'reset to default'}`);
+            }
         } else {
+            messageModel = resolveCodexModel(currentModel);
+            currentModel = messageModel;
             logger.debug(`[Codex] User message received with no model override, using current: ${currentModel || 'default'}`);
         }
 
